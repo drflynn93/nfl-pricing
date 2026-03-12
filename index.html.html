@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NFL 2014 Ticket Pricing Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #0a0a1a; color: #e0e0e0; min-height: 100vh; }
+
+  header {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    padding: 24px 32px;
+    border-bottom: 3px solid #e84545;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header .logo { font-size: 2rem; }
+  header h1 { font-size: 1.6rem; font-weight: 800; color: #fff; letter-spacing: -0.5px; }
+  header p { font-size: 0.85rem; color: #a0aec0; margin-top: 2px; }
+
+  .tab-bar {
+    background: #111122;
+    display: flex; gap: 0;
+    border-bottom: 2px solid #1e2a4a;
+    padding: 0 24px;
+  }
+  .tab {
+    padding: 14px 22px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    color: #6b7280; border-bottom: 3px solid transparent; margin-bottom: -2px;
+    transition: all 0.2s; user-select: none;
+  }
+  .tab:hover { color: #e0e0e0; }
+  .tab.active { color: #e84545; border-bottom-color: #e84545; }
+
+  .panel { display: none; padding: 28px 32px; }
+  .panel.active { display: block; }
+
+  .card {
+    background: #111122; border: 1px solid #1e2a4a; border-radius: 12px;
+    padding: 20px 24px; margin-bottom: 20px;
+  }
+  .card h2 { font-size: 1.1rem; font-weight: 700; color: #fff; margin-bottom: 4px; }
+  .card .subtitle { font-size: 0.8rem; color: #6b7280; margin-bottom: 16px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+  .stat-box {
+    background: #0d1025; border: 1px solid #1e2a4a; border-radius: 10px;
+    padding: 16px 20px; text-align: center;
+  }
+  .stat-box .val { font-size: 2rem; font-weight: 800; color: #e84545; }
+  .stat-box .lbl { font-size: 0.75rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+  .stat-box .sub { font-size: 0.8rem; color: #a0aec0; margin-top: 2px; }
+
+  canvas { max-height: 380px; }
+
+  /* Team bar chart */
+  .bar-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 5px 0; border-bottom: 1px solid #1e2a4a;
+    font-size: 0.82rem;
+  }
+  .bar-row:last-child { border-bottom: none; }
+  .bar-team { width: 160px; flex-shrink: 0; color: #c0cce0; }
+  .bar-track { flex: 1; background: #1a2040; border-radius: 4px; height: 18px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s; display: flex; align-items: center; padding-left: 6px; font-size: 0.72rem; font-weight: 700; color: #fff; white-space: nowrap; }
+  .bar-price { width: 45px; text-align: right; font-weight: 700; color: #e0e0e0; flex-shrink: 0; }
+
+  /* Division table */
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th { background: #0d1025; color: #6b7280; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px; padding: 10px 12px; text-align: left; }
+  td { padding: 9px 12px; border-bottom: 1px solid #1e2a4a; color: #c0cce0; }
+  tr:hover td { background: #0d1630; }
+  .price-cell { font-weight: 700; color: #e84545; }
+  .high { color: #22c55e; font-weight: 700; }
+  .low { color: #ef4444; font-weight: 700; }
+
+  /* Jets buyer geo */
+  .game-selector { margin-bottom: 16px; }
+  select {
+    background: #0d1025; border: 1px solid #1e2a4a; border-radius: 8px;
+    color: #e0e0e0; padding: 8px 14px; font-size: 0.85rem; cursor: pointer;
+  }
+  select:focus { outline: none; border-color: #e84545; }
+
+  .insight-box {
+    background: linear-gradient(135deg, #1a0a0a, #2a0f1a);
+    border: 1px solid #e84545; border-radius: 10px;
+    padding: 14px 18px; margin-top: 16px;
+  }
+  .insight-box .icon { font-size: 1.2rem; margin-right: 8px; }
+  .insight-box p { font-size: 0.85rem; color: #f0c0c0; line-height: 1.5; }
+  .insight-box strong { color: #fff; }
+
+  .question-card {
+    background: #0d1025; border: 1px solid #2a3a6a; border-radius: 10px;
+    padding: 16px 20px; margin-bottom: 12px;
+  }
+  .question-card .q { font-weight: 700; color: #60a5fa; margin-bottom: 6px; font-size: 0.9rem; }
+  .question-card .a { font-size: 0.82rem; color: #a0aec0; line-height: 1.5; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 0.7rem; font-weight: 700; text-transform: uppercase; margin-left: 6px;
+  }
+  .badge-afc { background: #1e3a6e; color: #60a5fa; }
+  .badge-nfc { background: #3a1e1e; color: #f87171; }
+
+  @media (max-width: 768px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .panel { padding: 16px; }
+    header { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🏈</div>
+  <div>
+    <h1>NFL 2014 Ticket Pricing Explorer</h1>
+    <p>Secondary market data via StubHub · FiveThirtyEight · Sports Marketing Analysis</p>
+  </div>
+</header>
+
+<div class="tab-bar">
+  <div class="tab active" onclick="showTab('overview')">📊 League Overview</div>
+  <div class="tab" onclick="showTab('divisional')">🏟️ Divisional Games</div>
+  <div class="tab" onclick="showTab('jets')">📍 Jets Fan Geography</div>
+  <div class="tab" onclick="showTab('classroom')">🎓 Class Discussion</div>
+</div>
+
+<!-- OVERVIEW TAB -->
+<div id="tab-overview" class="panel active">
+  <div class="grid-3" style="margin-bottom:20px">
+    <div class="stat-box">
+      <div class="val">$291</div>
+      <div class="lbl">Highest Avg Price</div>
+      <div class="sub">Seattle Seahawks</div>
+    </div>
+    <div class="stat-box">
+      <div class="val">$48</div>
+      <div class="lbl">Lowest Avg Price</div>
+      <div class="sub">St. Louis Rams</div>
+    </div>
+    <div class="stat-box">
+      <div class="val">6x</div>
+      <div class="lbl">Price Spread</div>
+      <div class="sub">Top vs. Bottom team</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Average Secondary Market Ticket Price by Team — 2014 Season</h2>
+    <div class="subtitle">All 32 NFL teams · StubHub secondary market · sorted highest to lowest</div>
+    <div id="team-bars"></div>
+  </div>
+
+  <div class="insight-box">
+    <p><span class="icon">💡</span><strong>Key Insight:</strong> The top 3 teams (Seattle, Denver, New England) were all playoff-bound Super Bowl contenders in 2014. The bottom 3 (St. Louis Rams, Kansas City Chiefs, Minnesota Vikings) all had losing or mediocre records. This raises the core pricing question: <strong>how much of ticket price is brand equity vs. current performance?</strong></p>
+  </div>
+</div>
+
+<!-- DIVISIONAL TAB -->
+<div id="tab-divisional" class="panel">
+  <div class="grid-2" style="margin-bottom:20px">
+    <div class="card">
+      <h2>Price Range by Division</h2>
+      <div class="subtitle">Min, max, and average game prices within each division</div>
+      <canvas id="divChart"></canvas>
+    </div>
+    <div class="card">
+      <h2>Most & Least Expensive Matchups</h2>
+      <div class="subtitle">Top 5 and bottom 5 individual games by secondary market price</div>
+      <canvas id="extremesChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>All Divisional Games — 2014</h2>
+    <div class="subtitle">96 intra-division matchups · click column headers to sort</div>
+    <div style="overflow-x:auto">
+    <table id="games-table">
+      <thead>
+        <tr>
+          <th onclick="sortTable('away')">Away Team ▲</th>
+          <th onclick="sortTable('home')">Home Team</th>
+          <th onclick="sortTable('division')">Division</th>
+          <th onclick="sortTable('date')">Date</th>
+          <th onclick="sortTable('price')" style="cursor:pointer">Avg Price ▼</th>
+        </tr>
+      </thead>
+      <tbody id="games-tbody"></tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<!-- JETS TAB -->
+<div id="tab-jets" class="panel">
+  <div class="card">
+    <h2>Where Did Jets Home Game Ticket Buyers Come From?</h2>
+    <div class="subtitle">% of ticket sales by buyer state for each home game · 2014 season</div>
+    <div class="game-selector">
+      <label style="font-size:0.85rem; color:#6b7280; margin-right:8px">Select Game:</label>
+      <select id="jets-game-select" onchange="updateJetsChart()"></select>
+    </div>
+    <div class="grid-2">
+      <canvas id="jetsChart"></canvas>
+      <div id="jets-insight" style="padding:10px"></div>
+    </div>
+  </div>
+
+  <div class="insight-box">
+    <p><span class="icon">📍</span><strong>Why this matters for pricing:</strong> When a rival team's fans travel in large numbers (like Steelers fans, Bears fans, or Patriots fans), it drives up secondary market prices — the away team's fanbase creates demand. This is a key variable dynamic pricing algorithms track: <strong>opponent fan travel patterns</strong>.</p>
+  </div>
+</div>
+
+<!-- CLASSROOM TAB -->
+<div id="tab-classroom" class="panel">
+  <div style="margin-bottom:20px">
+    <div class="card">
+      <h2>🎓 Discussion Questions for Class</h2>
+      <div class="subtitle">Based on the actual 2014 StubHub data</div>
+    </div>
+
+    <div class="question-card">
+      <div class="q">Q1 — Brand Equity vs. Performance: Seattle was #1 at $291, St. Louis Rams was last at $48. Both were in the NFC West. What explains a 6x price difference between division rivals?</div>
+      <div class="a">Consider: 2014 Seahawks were defending Super Bowl champions. Rams finished 7-8-1. But also: market size (LA vs. Seattle), stadium age, fanbase loyalty. Which factor do you think mattered most — and how would you test that?</div>
+    </div>
+
+    <div class="question-card">
+      <div class="q">Q2 — The Kansas City Paradox: KC Chiefs tickets averaged just $67, but the Chiefs finished 9-7 and made the playoffs. Denver was $257 with a similar record. What's going on?</div>
+      <div class="a">Market size, stadium capacity, and incumbent demand all play a role. KC has a smaller media market and Arrowhead Stadium's high season-ticket holder rate means fewer games hit the secondary market — less supply, but also less celebrity draw than Manning's Broncos.</div>
+    </div>
+
+    <div class="question-card">
+      <div class="q">Q3 — Divisional Rivalry Premium: Green Bay at Chicago ($423) was the most expensive divisional game. Chicago at Green Bay was $265. Why would the same rivalry cost $160 more in one direction?</div>
+      <div class="a">Green Bay fans are famously loyal travelers. When the Packers come to Soldier Field, Bears fans AND Packer fans both want tickets — demand is higher. This is a real dynamic pricing variable: away team fanbase travel propensity.</div>
+    </div>
+
+    <div class="question-card">
+      <div class="q">Q4 — The Jets Geographic Data: For the Steelers at Jets game, PA buyers jumped from ~4% to 8% of sales. What does that tell a dynamic pricing algorithm?</div>
+      <div class="a">Away-fan demand is spiking. A smart pricing system should increase prices when it detects buyers from the opponent's home state — that's a demand signal the secondary market is already pricing in. This is exactly what Qcue-style systems track.</div>
+    </div>
+
+    <div class="question-card">
+      <div class="q">Q5 — The Bottom of the Market: Jacksonville ($47), Tennessee ($40), Arizona at St. Louis ($29). At what point does low ticket price become a brand problem — not just a bargain?</div>
+      <div class="a">Price signals quality. The Rams at $29 effectively tells the market "this isn't worth your time." Teams like the Jags have experimented with giving away tickets to maintain crowd atmosphere. What's the floor below which you shouldn't discount?</div>
+    </div>
+
+    <div class="question-card">
+      <div class="q">Q6 — The Buffalo Bills Snow Game: The asterisked Bills at Jets game was moved to Detroit due to a snowstorm, tickets were given away free — and StubHub returned all purchases. What pricing lesson does this edge case illustrate?</div>
+      <div class="a">Perishable goods (tickets, airline seats, hotel rooms) have zero value after the event. This makes pre-event pricing crucial — but also shows that force majeure events can wipe out all pricing strategy instantly. How do teams protect revenue in these cases?</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- DATA ----
+const teamData = [
+  {team:"Seattle Seahawks",avg_price:291},{team:"Denver Broncos",avg_price:257},
+  {team:"New England Patriots",avg_price:257},{team:"Chicago Bears",avg_price:236},
+  {team:"San Francisco 49ers",avg_price:221},{team:"Green Bay Packers",avg_price:209},
+  {team:"New Orleans Saints",avg_price:198},{team:"Dallas Cowboys",avg_price:187},
+  {team:"New York Giants",avg_price:187},{team:"Philadelphia Eagles",avg_price:179},
+  {team:"Pittsburgh Steelers",avg_price:166},{team:"Houston Texans",avg_price:164},
+  {team:"Baltimore Ravens",avg_price:140},{team:"San Diego Chargers",avg_price:132},
+  {team:"Arizona Cardinals",avg_price:109},{team:"Indianapolis Colts",avg_price:108},
+  {team:"Carolina Panthers",avg_price:107},{team:"Detroit Lions",avg_price:100},
+  {team:"Atlanta Falcons",avg_price:99},{team:"New York Jets",avg_price:96},
+  {team:"Miami Dolphins",avg_price:90},{team:"Jacksonville Jaguars",avg_price:86},
+  {team:"Tampa Bay Buccaneers",avg_price:85},{team:"Tennessee Titans",avg_price:85},
+  {team:"Cleveland Browns",avg_price:81},{team:"Cincinnati Bengals",avg_price:80},
+  {team:"Buffalo Bills",avg_price:79},{team:"Oakland Raiders",avg_price:77},
+  {team:"Washington Redskins",avg_price:76},{team:"Minnesota Vikings",avg_price:71},
+  {team:"Kansas City Chiefs",avg_price:67},{team:"St Louis Rams",avg_price:48}
+];
+
+const gamesData = [
+  {away:"Baltimore Ravens",home:"Pittsburgh Steelers",date:"02-Nov-2014",division:"AFC North",price:202},
+  {away:"Pittsburgh Steelers",home:"Baltimore Ravens",date:"11-Sep-2014",division:"AFC North",price:199},
+  {away:"Cleveland Browns",home:"Pittsburgh Steelers",date:"07-Sep-2014",division:"AFC North",price:196},
+  {away:"Cincinnati Bengals",home:"Pittsburgh Steelers",date:"28-Dec-2014",division:"AFC North",price:164},
+  {away:"Pittsburgh Steelers",home:"Cleveland Browns",date:"12-Oct-2014",division:"AFC North",price:148},
+  {away:"Cleveland Browns",home:"Baltimore Ravens",date:"28-Dec-2014",division:"AFC North",price:137},
+  {away:"Cincinnati Bengals",home:"Baltimore Ravens",date:"07-Sep-2014",division:"AFC North",price:135},
+  {away:"Cleveland Browns",home:"Cincinnati Bengals",date:"06-Nov-2014",division:"AFC North",price:102},
+  {away:"Pittsburgh Steelers",home:"Cincinnati Bengals",date:"07-Dec-2014",division:"AFC North",price:89},
+  {away:"Baltimore Ravens",home:"Cleveland Browns",date:"21-Sep-2014",division:"AFC North",price:83},
+  {away:"Baltimore Ravens",home:"Cincinnati Bengals",date:"26-Oct-2014",division:"AFC North",price:83},
+  {away:"Cincinnati Bengals",home:"Cleveland Browns",date:"14-Dec-2014",division:"AFC North",price:81},
+  {away:"Miami Dolphins",home:"New England Patriots",date:"14-Dec-2014",division:"AFC East",price:209},
+  {away:"Buffalo Bills",home:"New England Patriots",date:"28-Dec-2014",division:"AFC East",price:208},
+  {away:"New York Jets",home:"New England Patriots",date:"16-Oct-2014",division:"AFC East",price:201},
+  {away:"New England Patriots",home:"Buffalo Bills",date:"12-Oct-2014",division:"AFC East",price:127},
+  {away:"Miami Dolphins",home:"Buffalo Bills",date:"14-Sep-2014",division:"AFC East",price:123},
+  {away:"New England Patriots",home:"Miami Dolphins",date:"07-Sep-2014",division:"AFC East",price:122},
+  {away:"New York Jets",home:"Miami Dolphins",date:"28-Dec-2014",division:"AFC East",price:108},
+  {away:"New England Patriots",home:"New York Jets",date:"21-Dec-2014",division:"AFC East",price:106},
+  {away:"Buffalo Bills",home:"Miami Dolphins",date:"13-Nov-2014",division:"AFC East",price:103},
+  {away:"Buffalo Bills",home:"New York Jets",date:"26-Oct-2014",division:"AFC East",price:91},
+  {away:"New York Jets",home:"Buffalo Bills",date:"23-Nov-2014",division:"AFC East",price:67},
+  {away:"Miami Dolphins",home:"New York Jets",date:"01-Dec-2014",division:"AFC East",price:55},
+  {away:"San Diego Chargers",home:"Denver Broncos",date:"23-Oct-2014",division:"AFC West",price:241},
+  {away:"Kansas City Chiefs",home:"Denver Broncos",date:"14-Sep-2014",division:"AFC West",price:218},
+  {away:"Oakland Raiders",home:"Denver Broncos",date:"28-Dec-2014",division:"AFC West",price:213},
+  {away:"Denver Broncos",home:"San Diego Chargers",date:"14-Dec-2014",division:"AFC West",price:202},
+  {away:"Oakland Raiders",home:"San Diego Chargers",date:"16-Nov-2014",division:"AFC West",price:118},
+  {away:"Denver Broncos",home:"Kansas City Chiefs",date:"30-Nov-2014",division:"AFC West",price:117},
+  {away:"Kansas City Chiefs",home:"San Diego Chargers",date:"19-Oct-2014",division:"AFC West",price:94},
+  {away:"Denver Broncos",home:"Oakland Raiders",date:"09-Nov-2014",division:"AFC West",price:85},
+  {away:"San Diego Chargers",home:"Oakland Raiders",date:"12-Oct-2014",division:"AFC West",price:71},
+  {away:"San Diego Chargers",home:"Kansas City Chiefs",date:"28-Dec-2014",division:"AFC West",price:58},
+  {away:"Oakland Raiders",home:"Kansas City Chiefs",date:"14-Dec-2014",division:"AFC West",price:41},
+  {away:"Kansas City Chiefs",home:"Oakland Raiders",date:"20-Nov-2014",division:"AFC West",price:40},
+  {away:"Indianapolis Colts",home:"Houston Texans",date:"09-Oct-2014",division:"AFC South",price:168},
+  {away:"Jacksonville Jaguars",home:"Houston Texans",date:"28-Dec-2014",division:"AFC South",price:130},
+  {away:"Tennessee Titans",home:"Houston Texans",date:"30-Nov-2014",division:"AFC South",price:126},
+  {away:"Houston Texans",home:"Indianapolis Colts",date:"14-Dec-2014",division:"AFC South",price:104},
+  {away:"Jacksonville Jaguars",home:"Indianapolis Colts",date:"23-Nov-2014",division:"AFC South",price:81},
+  {away:"Tennessee Titans",home:"Indianapolis Colts",date:"28-Sep-2014",division:"AFC South",price:71},
+  {away:"Indianapolis Colts",home:"Jacksonville Jaguars",date:"21-Sep-2014",division:"AFC South",price:69},
+  {away:"Indianapolis Colts",home:"Tennessee Titans",date:"28-Dec-2014",division:"AFC South",price:64},
+  {away:"Houston Texans",home:"Tennessee Titans",date:"26-Oct-2014",division:"AFC South",price:55},
+  {away:"Houston Texans",home:"Jacksonville Jaguars",date:"07-Dec-2014",division:"AFC South",price:47},
+  {away:"Jacksonville Jaguars",home:"Tennessee Titans",date:"12-Oct-2014",division:"AFC South",price:45},
+  {away:"Tennessee Titans",home:"Jacksonville Jaguars",date:"18-Dec-2014",division:"AFC South",price:40},
+  {away:"Green Bay Packers",home:"Chicago Bears",date:"28-Sep-2014",division:"NFC North",price:423},
+  {away:"Chicago Bears",home:"Green Bay Packers",date:"09-Nov-2014",division:"NFC North",price:265},
+  {away:"Minnesota Vikings",home:"Chicago Bears",date:"16-Nov-2014",division:"NFC North",price:218},
+  {away:"Detroit Lions",home:"Green Bay Packers",date:"28-Dec-2014",division:"NFC North",price:211},
+  {away:"Chicago Bears",home:"Detroit Lions",date:"27-Nov-2014",division:"NFC North",price:176},
+  {away:"Detroit Lions",home:"Chicago Bears",date:"21-Dec-2014",division:"NFC North",price:153},
+  {away:"Green Bay Packers",home:"Minnesota Vikings",date:"23-Nov-2014",division:"NFC North",price:138},
+  {away:"Green Bay Packers",home:"Detroit Lions",date:"21-Sep-2014",division:"NFC North",price:106},
+  {away:"Detroit Lions",home:"Minnesota Vikings",date:"12-Oct-2014",division:"NFC North",price:86},
+  {away:"Chicago Bears",home:"Minnesota Vikings",date:"28-Dec-2014",division:"NFC North",price:67},
+  {away:"Minnesota Vikings",home:"Green Bay Packers",date:"02-Oct-2014",division:"NFC North",price:206},
+  {away:"Minnesota Vikings",home:"Detroit Lions",date:"14-Dec-2014",division:"NFC North",price:94},
+  {away:"Dallas Cowboys",home:"Philadelphia Eagles",date:"14-Dec-2014",division:"NFC East",price:236},
+  {away:"Dallas Cowboys",home:"New York Giants",date:"23-Nov-2014",division:"NFC East",price:228},
+  {away:"Philadelphia Eagles",home:"Dallas Cowboys",date:"27-Nov-2014",division:"NFC East",price:219},
+  {away:"New York Giants",home:"Philadelphia Eagles",date:"12-Oct-2014",division:"NFC East",price:213},
+  {away:"Washington Redskins",home:"Philadelphia Eagles",date:"21-Sep-2014",division:"NFC East",price:205},
+  {away:"Philadelphia Eagles",home:"New York Giants",date:"28-Dec-2014",division:"NFC East",price:178},
+  {away:"New York Giants",home:"Dallas Cowboys",date:"19-Oct-2014",division:"NFC East",price:167},
+  {away:"Dallas Cowboys",home:"Washington Redskins",date:"28-Dec-2014",division:"NFC East",price:165},
+  {away:"Washington Redskins",home:"Dallas Cowboys",date:"27-Oct-2014",division:"NFC East",price:153},
+  {away:"Washington Redskins",home:"New York Giants",date:"14-Dec-2014",division:"NFC East",price:121},
+  {away:"Philadelphia Eagles",home:"Washington Redskins",date:"20-Dec-2014",division:"NFC East",price:100},
+  {away:"New York Giants",home:"Washington Redskins",date:"25-Sep-2014",division:"NFC East",price:90},
+  {away:"San Francisco 49ers",home:"Seattle Seahawks",date:"14-Dec-2014",division:"NFC West",price:373},
+  {away:"Seattle Seahawks",home:"San Francisco 49ers",date:"27-Nov-2014",division:"NFC West",price:264},
+  {away:"St Louis Rams",home:"Seattle Seahawks",date:"28-Dec-2014",division:"NFC West",price:220},
+  {away:"Arizona Cardinals",home:"Seattle Seahawks",date:"23-Nov-2014",division:"NFC West",price:210},
+  {away:"Arizona Cardinals",home:"San Francisco 49ers",date:"28-Dec-2014",division:"NFC West",price:202},
+  {away:"St Louis Rams",home:"San Francisco 49ers",date:"02-Nov-2014",division:"NFC West",price:187},
+  {away:"Seattle Seahawks",home:"Arizona Cardinals",date:"21-Dec-2014",division:"NFC West",price:184},
+  {away:"San Francisco 49ers",home:"Arizona Cardinals",date:"21-Sep-2014",division:"NFC West",price:139},
+  {away:"St Louis Rams",home:"Arizona Cardinals",date:"09-Nov-2014",division:"NFC West",price:76},
+  {away:"San Francisco 49ers",home:"St Louis Rams",date:"13-Oct-2014",division:"NFC West",price:51},
+  {away:"Seattle Seahawks",home:"St Louis Rams",date:"19-Oct-2014",division:"NFC West",price:47},
+  {away:"Arizona Cardinals",home:"St Louis Rams",date:"11-Dec-2014",division:"NFC West",price:29},
+  {away:"Atlanta Falcons",home:"New Orleans Saints",date:"21-Dec-2014",division:"NFC South",price:205},
+  {away:"New Orleans Saints",home:"Atlanta Falcons",date:"07-Sep-2014",division:"NFC South",price:158},
+  {away:"Tampa Bay Buccaneers",home:"New Orleans Saints",date:"05-Oct-2014",division:"NFC South",price:135},
+  {away:"New Orleans Saints",home:"Carolina Panthers",date:"30-Oct-2014",division:"NFC South",price:108},
+  {away:"Atlanta Falcons",home:"Carolina Panthers",date:"16-Nov-2014",division:"NFC South",price:99},
+  {away:"Carolina Panthers",home:"Atlanta Falcons",date:"28-Dec-2014",division:"NFC South",price:80},
+  {away:"New Orleans Saints",home:"Tampa Bay Buccaneers",date:"28-Dec-2014",division:"NFC South",price:77},
+  {away:"Atlanta Falcons",home:"Tampa Bay Buccaneers",date:"09-Nov-2014",division:"NFC South",price:70},
+  {away:"Carolina Panthers",home:"Tampa Bay Buccaneers",date:"07-Sep-2014",division:"NFC South",price:70},
+  {away:"Tampa Bay Buccaneers",home:"Atlanta Falcons",date:"18-Sep-2014",division:"NFC South",price:51},
+  {away:"Tampa Bay Buccaneers",home:"Carolina Panthers",date:"14-Dec-2014",division:"NFC South",price:48},
+  {away:"Arizona Cardinals",home:"Atlanta Falcons",date:"30-Nov-2014",division:"NFC South",price:44}
+];
+
+const jetsData = [
+  {game:"Raiders at Jets (9/7)", states:[{state:"NY",pct:47},{state:"NJ",pct:28},{state:"CT",pct:5},{state:"PA",pct:4},{state:"CA",pct:3},{state:"Other",pct:13}]},
+  {game:"Bears at Jets (9/22)", states:[{state:"NY",pct:43},{state:"NJ",pct:25},{state:"IL",pct:9},{state:"CT",pct:5},{state:"CA",pct:2},{state:"Other",pct:16}]},
+  {game:"Lions at Jets (9/28)", states:[{state:"NY",pct:49},{state:"NJ",pct:25},{state:"CT",pct:5},{state:"MI",pct:3},{state:"PA",pct:2},{state:"Other",pct:16}]},
+  {game:"Broncos at Jets (10/12)", states:[{state:"NY",pct:44},{state:"NJ",pct:23},{state:"CT",pct:5},{state:"PA",pct:4},{state:"QC",pct:3},{state:"Other",pct:21}]},
+  {game:"Bills at Jets (10/26)", states:[{state:"NY",pct:55},{state:"NJ",pct:23},{state:"CT",pct:5},{state:"PA",pct:2},{state:"CA",pct:1},{state:"Other",pct:14}]},
+  {game:"Steelers at Jets (11/9)", states:[{state:"NY",pct:39},{state:"NJ",pct:28},{state:"CT",pct:8},{state:"PA",pct:8},{state:"CA",pct:2},{state:"Other",pct:15}]},
+  {game:"Dolphins at Jets (12/1)", states:[{state:"NY",pct:37},{state:"NJ",pct:35},{state:"PA",pct:5},{state:"CT",pct:5},{state:"FL",pct:4},{state:"Other",pct:14}]},
+  {game:"Patriots at Jets (12/21)", states:[{state:"NY",pct:38},{state:"NJ",pct:24},{state:"CT",pct:9},{state:"MA",pct:7},{state:"PA",pct:4},{state:"Other",pct:18}]}
+];
+
+// ---- RENDER TEAM BARS ----
+function renderTeamBars() {
+  const container = document.getElementById('team-bars');
+  const max = teamData[0].avg_price;
+  const colors = ['#e84545','#e84545','#e84545','#f97316','#f97316','#eab308','#eab308','#84cc16','#84cc16','#22c55e'];
+  let html = '';
+  teamData.forEach((t, i) => {
+    const pct = (t.avg_price / max * 100).toFixed(1);
+    const color = i < 3 ? '#e84545' : i < 6 ? '#f97316' : i < 10 ? '#eab308' : i > 27 ? '#374151' : '#3b82f6';
+    html += `<div class="bar-row">
+      <div class="bar-team">${t.team}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${pct}%;background:${color}">$${t.avg_price}</div>
+      </div>
+      <div class="bar-price">$${t.avg_price}</div>
+    </div>`;
+  });
+  container.innerHTML = html;
+}
+
+// ---- RENDER GAMES TABLE ----
+let sortKey = 'price', sortDir = -1;
+function renderGamesTable() {
+  const tbody = document.getElementById('games-tbody');
+  const sorted = [...gamesData].sort((a,b) => sortDir * (a[sortKey] > b[sortKey] ? 1 : -1));
+  const maxP = Math.max(...gamesData.map(g=>g.price));
+  tbody.innerHTML = sorted.map(g => {
+    const conf = g.division.startsWith('AFC') ? 'badge-afc' : 'badge-nfc';
+    const cls = g.price >= 200 ? 'high' : g.price <= 50 ? 'low' : '';
+    return `<tr>
+      <td>${g.away}</td>
+      <td>${g.home}</td>
+      <td><span class="badge ${conf}">${g.division}</span></td>
+      <td>${g.date}</td>
+      <td class="price-cell ${cls}">$${g.price}</td>
+    </tr>`;
+  }).join('');
+}
+function sortTable(key) {
+  if(sortKey === key) sortDir *= -1;
+  else { sortKey = key; sortDir = key === 'price' ? -1 : 1; }
+  renderGamesTable();
+}
+
+// ---- DIVISION CHART ----
+function renderDivChart() {
+  const divs = [...new Set(gamesData.map(g=>g.division))];
+  const stats = divs.map(d => {
+    const prices = gamesData.filter(g=>g.division===d).map(g=>g.price);
+    return { div: d, min: Math.min(...prices), max: Math.max(...prices), avg: Math.round(prices.reduce((a,b)=>a+b,0)/prices.length) };
+  });
+  const ctx = document.getElementById('divChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: stats.map(s=>s.div),
+      datasets: [
+        {label:'Max',data:stats.map(s=>s.max),backgroundColor:'rgba(232,69,69,0.8)'},
+        {label:'Avg',data:stats.map(s=>s.avg),backgroundColor:'rgba(59,130,246,0.8)'},
+        {label:'Min',data:stats.map(s=>s.min),backgroundColor:'rgba(55,65,81,0.8)'}
+      ]
+    },
+    options: {
+      responsive:true, plugins:{legend:{labels:{color:'#a0aec0'}}},
+      scales:{
+        x:{ticks:{color:'#6b7280',font:{size:9}},grid:{color:'#1e2a4a'}},
+        y:{ticks:{color:'#6b7280',callback:v=>'$'+v},grid:{color:'#1e2a4a'}}
+      }
+    }
+  });
+}
+
+// ---- EXTREMES CHART ----
+function renderExtremesChart() {
+  const sorted = [...gamesData].sort((a,b)=>b.price-a.price);
+  const top5 = sorted.slice(0,5);
+  const bot5 = sorted.slice(-5).reverse();
+  const combined = [...top5,...bot5];
+  const labels = combined.map(g=>`${g.away.split(' ').pop()} at ${g.home.split(' ').pop()}`);
+  const prices = combined.map(g=>g.price);
+  const colors = [...top5.map(()=>'rgba(232,69,69,0.8)'),...bot5.map(()=>'rgba(55,65,81,0.8)')];
+  const ctx = document.getElementById('extremesChart').getContext('2d');
+  new Chart(ctx, {
+    type:'bar',
+    data:{labels,datasets:[{label:'Avg Ticket Price',data:prices,backgroundColor:colors}]},
+    options:{
+      indexAxis:'y',responsive:true,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#6b7280',callback:v=>'$'+v},grid:{color:'#1e2a4a'}},
+        y:{ticks:{color:'#9ca3af',font:{size:9}},grid:{color:'#1e2a4a'}}
+      }
+    }
+  });
+}
+
+// ---- JETS CHART ----
+let jetsChart = null;
+function populateJetsSelector() {
+  const sel = document.getElementById('jets-game-select');
+  jetsData.forEach((g,i) => {
+    const opt = document.createElement('option');
+    opt.value = i; opt.text = g.game;
+    sel.appendChild(opt);
+  });
+}
+function updateJetsChart() {
+  const idx = parseInt(document.getElementById('jets-game-select').value);
+  const g = jetsData[idx];
+  const colors = ['#3b82f6','#10b981','#f59e0b','#e84545','#8b5cf6','#6b7280'];
+  if(jetsChart) jetsChart.destroy();
+  const ctx = document.getElementById('jetsChart').getContext('2d');
+  jetsChart = new Chart(ctx, {
+    type:'doughnut',
+    data:{
+      labels:g.states.map(s=>s.state),
+      datasets:[{data:g.states.map(s=>s.pct),backgroundColor:colors,borderColor:'#0a0a1a',borderWidth:2}]
+    },
+    options:{
+      responsive:true,
+      plugins:{
+        legend:{labels:{color:'#a0aec0'}},
+        tooltip:{callbacks:{label:ctx=>`${ctx.label}: ${ctx.raw}%`}}
+      }
+    }
+  });
+  // Insight
+  const insight = document.getElementById('jets-insight');
+  const homeState = g.states[0];
+  const awayFan = g.states.find(s => !['NY','NJ','CT','PA','CA','QC','Other'].includes(s.state) || (s.state==='MA' || s.state==='IL' || s.state==='MI' || s.state==='FL'));
+  const nynjPct = g.states.filter(s=>s.state==='NY'||s.state==='NJ').reduce((a,s)=>a+s.pct,0);
+  insight.innerHTML = `
+    <div style="padding:10px">
+      <div style="font-size:0.9rem;font-weight:700;color:#fff;margin-bottom:12px">${g.game}</div>
+      <div style="margin-bottom:10px">
+        <div style="font-size:0.75rem;color:#6b7280;text-transform:uppercase;margin-bottom:4px">NY+NJ Local Buyers</div>
+        <div style="font-size:1.8rem;font-weight:800;color:#3b82f6">${nynjPct}%</div>
+      </div>
+      <div style="font-size:0.82rem;color:#a0aec0;line-height:1.5;margin-top:12px">
+        <strong style="color:#fff">Pricing Insight:</strong> When NY+NJ share drops below ~70%, it signals away-fan demand is pulling prices up. Watch for opponent's home state appearing in the top 5 — that's a clear dynamic pricing trigger.
+      </div>
+    </div>`;
+}
+
+// ---- TABS ----
+function showTab(name) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ---- INIT ----
+renderTeamBars();
+renderGamesTable();
+renderDivChart();
+renderExtremesChart();
+populateJetsSelector();
+updateJetsChart();
+</script>
+</body>
+</html>
